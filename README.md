@@ -37,6 +37,16 @@ Many aftermarket OnePlus 9 OLED assemblies repurpose a surplus **Samsung `S6SY77
 
 *(Stock OxygenOS 13/14 includes updated multi-vendor/high-resolution Oplus touch modules, which is why the same screen works out of the box on stock OxygenOS.)*
 
+### Bonus Gotcha: The 32 °C (`0xBE`) Spontaneous Freeze Bug (Fixed in These Patches!)
+The OnePlus `oplus_touchscreen_v2` driver polls the phone's skin thermistor every 10 seconds and writes the integer temperature (°C) to OPLUS-proprietary register `0xBE` (`SEC_CMD_NORMAL_TEMPERATURE`).
+
+On the repurposed Samsung `S6SY771`, **`0xBE` is NOT a temperature register**:
+- At `25–31 °C` (`0x19`–`0x1F`, bit 5 = `0`), touch works normally.
+- The exact moment the phone warms to **`32 °C` (`0x20`, bit 5 = `1`)** — e.g., after a few minutes of web browsing — writing `0x20` to `0xBE` **flips the `S6SY771` out of 9-byte high-res mode back into 8-byte legacy coordinate format**!
+- Fed into the 9-byte decoder, every touch anywhere on the glass clamps to the extreme right bezel edge (`X=1079, Y≈530, Z=1`), making the touchscreen appear completely frozen until locking/unlocking toggles the hardware reset pin.
+
+Both patches in [`patches/`](patches/) skip writing OPLUS-only registers (`0xBE` temperature, `0x45` game mode / whitelist, `0x4A` headset mode) on the `S6SY771` panel and also accept `status_data_1 == 0x10` on `SEC_ACK_BOOT_COMPLETE` watchdog resets.
+
 ---
 
 ## Bonus Catch-22: Authorizing USB Debugging Without a USB-C Hub
@@ -227,8 +237,8 @@ avbtool add_hash_footer \
 
 | Patch | Description |
 | --- | --- |
-| [`patches/s6sy792_autodetect_9byte_5x.patch`](patches/s6sy792_autodetect_9byte_5x.patch) | **Universal / Upstream-ready (Recommended):** Reads `SEC_READ_DEVICE_ID` (`0x22`) and `SEC_READ_ID` (`0x52`) in `sec_get_chip_info()` at probe time. Automatically enables 9-byte `5×` (`5400×12000 → 1080×2400`) mode when an `S6SY771` (`"SE7q"` / `0x37 0x71`) panel is detected, while keeping the original 8-byte `1×` code path completely intact for factory OEM `S6SY792` panels. |
-| [`patches/s6sy792_9byte_5x_highres.patch`](patches/s6sy792_9byte_5x_highres.patch) | **Minimal 9-byte `5×` patch:** Unconditionally switches `sec_drivers_s6sy792` to the 9-byte `5×` coordinate format. Hardware-verified in-place on LineageOS 22.2 (`5.4.289-qgki`) and LineageOS 24.0 (`5.4.302-qgki`). |
+| [`patches/s6sy792_autodetect_9byte_5x.patch`](patches/s6sy792_autodetect_9byte_5x.patch) | **Universal / Upstream-ready (Recommended):** Reads `SEC_READ_DEVICE_ID` (`0x22`) and `SEC_READ_ID` (`0x52`) in `sec_get_chip_info()` at probe time. Automatically enables 9-byte `5×` (`5400×12000 → 1080×2400`) mode, skips incompatible OPLUS-only register writes (`0xBE` temperature, `0x45`, `0x4A`), and handles `0x10` watchdog boot-complete events when an `S6SY771` (`"SE7q"` / `0x37 0x71`) panel is detected — while keeping the original 8-byte `1×` code path completely intact for factory OEM `S6SY792` panels. |
+| [`patches/s6sy792_9byte_5x_highres.patch`](patches/s6sy792_9byte_5x_highres.patch) | **Minimal 9-byte `5×` patch:** Unconditionally switches `sec_drivers_s6sy792` to the 9-byte `5×` coordinate format and skips the incompatible OPLUS-only register writes (`0xBE`, `0x45`, `0x4A`). |
 | [`patches/host_openssl3_no_engine.patch`](patches/host_openssl3_no_engine.patch) | **Host build helper fix:** Guards deprecated PKCS#11 `ENGINE_*` calls in `scripts/extract-cert.c` and `scripts/sign-file.c` when compiling `5.4` kernels on modern Linux distributions whose OpenSSL 3.x disables `ENGINE`. |
 
 ---
