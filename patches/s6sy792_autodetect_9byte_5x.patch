@@ -1,8 +1,28 @@
 diff --git a/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.c b/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.c
-index 49fd8a639..c7397bbd9 100644
+index 49fd8a639..82db50fa3 100644
 --- a/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.c
 +++ b/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.c
-@@ -744,6 +744,24 @@ static int sec_get_vendor(void *chip_data, struct panel_info *panel_data)
+@@ -143,6 +143,9 @@ static int sec_enable_game_mode(struct chip_data_s6sy792 *chip_info, int enable)
+ {
+ 	int ret = -1;
+ 
++	if (chip_info->highres_9byte)
++		return 0;
++
+ 	if (enable)
+ 		ret = touch_i2c_write_byte(chip_info->client, SEC_CMD_GAME_MODE, 1);
+ 	else
+@@ -156,6 +159,9 @@ static int sec_enable_headset_mode(struct chip_data_s6sy792 *chip_info, int enab
+ {
+ 	int ret = -1;
+ 
++	if (chip_info->highres_9byte)
++		return 0;
++
+ 	ret = touch_i2c_write_byte(chip_info->client, SEC_CMD_HEADSET_MODE, enable ? 1 : 0);
+ 	TPD_INFO("%s: state: %d %s!\n", __func__, enable, ret < 0 ? "failed" : "success");
+ 	return ret;
+@@ -744,6 +750,24 @@ static int sec_get_vendor(void *chip_data, struct panel_info *panel_data)
  
  static int sec_get_chip_info(void *chip_data)
  {
@@ -27,7 +47,7 @@ index 49fd8a639..c7397bbd9 100644
  	return 0;
  }
  
-@@ -1000,11 +1018,61 @@ static fw_update_state sec_fw_update(void *chip_data, const struct firmware *fw,
+@@ -1000,11 +1024,61 @@ static fw_update_state sec_fw_update(void *chip_data, const struct firmware *fw,
  	return update_state;
  }
  
@@ -89,7 +109,7 @@ index 49fd8a639..c7397bbd9 100644
  	struct sec_event_status *p_event_status = NULL;
  	struct chip_data_s6sy792 *chip_info = (struct chip_data_s6sy792 *)chip_data;
  
-@@ -1012,23 +1080,30 @@ static u32 sec_trigger_reason(void *chip_data, int gesture_enable, int is_suspen
+@@ -1012,23 +1086,30 @@ static u32 sec_trigger_reason(void *chip_data, int gesture_enable, int is_suspen
  		TPD_DETAIL("%s: power down, just return\n", __func__);
  		return IRQ_IGNORE;
  	}
@@ -126,7 +146,7 @@ index 49fd8a639..c7397bbd9 100644
  	if (left_event_cnt > MAX_EVENT_COUNT - 1) {
  		TPD_INFO("%s: event buffer overflow, do clear the buffer\n", __func__);
  		ret = touch_i2c_write_block(chip_info->client, SEC_CMD_CLEAR_EVENT_STACK, 0, NULL);
-@@ -1038,7 +1113,6 @@ static u32 sec_trigger_reason(void *chip_data, int gesture_enable, int is_suspen
+@@ -1038,12 +1119,13 @@ static u32 sec_trigger_reason(void *chip_data, int gesture_enable, int is_suspen
  		return IRQ_IGNORE;
  	}
  
@@ -134,7 +154,15 @@ index 49fd8a639..c7397bbd9 100644
  	if (event_id == SEC_STATUS_EVENT) {
  		/* watchdog reset -> send SENSEON command */
  		p_event_status = (struct sec_event_status *)chip_info->first_event;
-@@ -1108,91 +1182,85 @@ static int sec_get_touch_points(void *chip_data, struct point_info *points, int
+ 		if ((p_event_status->stype == TYPE_STATUS_EVENT_INFO) &&
+-				(p_event_status->status_id == SEC_ACK_BOOT_COMPLETE) && (p_event_status->status_data_1 == 0x20)) {
++				(p_event_status->status_id == SEC_ACK_BOOT_COMPLETE) &&
++				((p_event_status->status_data_1 == 0x20) ||
++				 (chip_info->highres_9byte && p_event_status->status_data_1 == 0x10))) {
+ 
+ 			ret = touch_i2c_write_block(chip_info->client, SEC_CMD_SENSE_ON, 0, NULL);
+ 			if (ret < 0) {
+@@ -1108,91 +1190,85 @@ static int sec_get_touch_points(void *chip_data, struct point_info *points, int
  {
  	int i = 0;
  	int t_id = 0;
@@ -272,7 +300,7 @@ index 49fd8a639..c7397bbd9 100644
  	}
  
  	return obj_attention;
-@@ -1203,31 +1271,47 @@ static int sec_get_touch_points(void *chip_data, struct point_info *points, int
+@@ -1203,31 +1279,47 @@ static int sec_get_touch_points(void *chip_data, struct point_info *points, int
  static int sec_get_touch_points_specail(void *chip_data, struct point_info *points, int max_num)
  {
  	int t_id = 0;
@@ -338,6 +366,32 @@ index 49fd8a639..c7397bbd9 100644
  	}
  
  	return obj_attention;
+@@ -1600,6 +1692,9 @@ static void sec_rate_white_list_ctrl(void *chip_data, int value)
+ {
+ 	struct chip_data_s6sy792 *chip_info = (struct chip_data_s6sy792 *)chip_data;
+ 
++	if (chip_info->highres_9byte)
++		return;
++
+ 	if (value >= 0 && value < 255) {
+ 		int ret = -1;
+ 		ret = touch_i2c_write_byte(chip_info->client, SEC_CMD_GAME_MODE, (unsigned char)value);
+@@ -1613,6 +1708,15 @@ static int sec_send_temperature(void *chip_data, int temp, bool status)
+ 	int ret = -1;
+ 	struct chip_data_s6sy792 *chip_info = (struct chip_data_s6sy792 *)chip_data;
+ 
++	/*
++	 * Register 0xBE is OPLUS-specific on S6SY792. On repurposed S6SY771
++	 * panels, writing 0x20 (32 C, bit 5 set) to 0xBE switches the IC out
++	 * of 9-byte high-res packet format into 8-byte legacy mode, causing
++	 * all touches to clamp to the right edge until hardware reset.
++	 */
++	if (chip_info->highres_9byte)
++		return 0;
++
+ 	if (status) {
+ 		ret = touch_i2c_write_byte(chip_info->client, SEC_CMD_NORMAL_TEMPERATURE, temp);
+ 		TPD_INFO("temperature is %d\n", temp);
 diff --git a/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.h b/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.h
 index f83015267..424b512dc 100644
 --- a/drivers/input/touchscreen/oplus_touchscreen_v2/Samsung/S6SY792/sec_drivers_s6sy792.h
