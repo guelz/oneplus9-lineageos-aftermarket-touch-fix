@@ -137,8 +137,10 @@ git checkout 4668966ca731
 # 2. Lock exact vermagic (prevents -dirty suffix so /vendor_dlkm/*.ko load cleanly!)
 echo "-g4668966ca731" > .scmversion
 
-# 3. Apply the 9-byte 5x touchscreen patch
-git apply /path/to/patches/s6sy792_9byte_5x_highres.patch
+# 3. Apply the universal runtime auto-detecting patch (supports BOTH OEM S6SY792 8-byte
+#    and aftermarket S6SY771 9-byte 5x screens in a single kernel binary!):
+git apply /path/to/patches/s6sy792_autodetect_9byte_5x.patch
+# (Or use patches/s6sy792_9byte_5x_highres.patch for the minimal 9-byte-only variant)
 
 # (Optional, if your Linux host uses OpenSSL 3.x built with OPENSSL_NO_ENGINE:)
 git apply /path/to/patches/host_openssl3_no_engine.patch
@@ -218,6 +220,22 @@ avbtool add_hash_footer \
   2. Reboot from Recovery to Bootloader, `fastboot flash boot_<new_slot> boot_patched.img`, and `fastboot reboot recovery` (now Recovery on the new slot has working touch!).
   3. If using GApps, tap **Apply update → Apply from ADB** on the touchscreen, `adb sideload MindTheGapps-*.zip`, and tap **Reboot system now**.
 - **Banking / RASP Apps Tip:** Remember to toggle **Developer options** (*Entwickleroptionen*) **OFF** once finished — several banking security SDKs throw generic startup errors while USB/Rooted debugging or Developer options remain active.
+
+---
+
+## Available Patches (`patches/`)
+
+| Patch | Description |
+| --- | --- |
+| [`patches/s6sy792_autodetect_9byte_5x.patch`](patches/s6sy792_autodetect_9byte_5x.patch) | **Universal / Upstream-ready (Recommended):** Reads `SEC_READ_DEVICE_ID` (`0x22`) and `SEC_READ_ID` (`0x52`) in `sec_get_chip_info()` at probe time. Automatically enables 9-byte `5×` (`5400×12000 → 1080×2400`) mode when an `S6SY771` (`"SE7q"` / `0x37 0x71`) panel is detected, while keeping the original 8-byte `1×` code path completely intact for factory OEM `S6SY792` panels. |
+| [`patches/s6sy792_9byte_5x_highres.patch`](patches/s6sy792_9byte_5x_highres.patch) | **Minimal 9-byte `5×` patch:** Unconditionally switches `sec_drivers_s6sy792` to the 9-byte `5×` coordinate format. Hardware-verified in-place on LineageOS 22.2 (`5.4.289-qgki`) and LineageOS 24.0 (`5.4.302-qgki`). |
+| [`patches/host_openssl3_no_engine.patch`](patches/host_openssl3_no_engine.patch) | **Host build helper fix:** Guards deprecated PKCS#11 `ENGINE_*` calls in `scripts/extract-cert.c` and `scripts/sign-file.c` when compiling `5.4` kernels on modern Linux distributions whose OpenSSL 3.x disables `ENGINE`. |
+
+---
+
+## Credits
+
+Hardware testbench, live calibration, and repair by [@guelz](https://github.com/guelz); live I2C reverse-engineering, freestanding ARM64 diagnostic tools, and Linux kernel driver patches by **Antigravity** (Google DeepMind) — rescuing an upgraded OnePlus 9 on LineageOS 24.0 without wiping `/data` or breaking a single Swiss banking activation.
 
 ---
 
